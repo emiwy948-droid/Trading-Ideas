@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nifty Intraday Scanner</title>
+<style>
+:root{--bg:#f6f6f2;--card:#fff;--fg:#1b1b19;--mut:#6c6c66;--line:#e1e1da;--ac:#d9531e;--up:#14873f;--dn:#c93030;--warn:#fff3cd;--warnfg:#6b5200;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--fg:#ecebe6;--mut:#9b9a92;--line:#34332f;--ac:#ff8a55;--up:#4cc27f;--dn:#ff6b6b;--warn:#3a3118;--warnfg:#f0d98a;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px 4px;max-width:760px;margin:0 auto}
+h1{font-size:18px;margin:0;flex:1}#rf{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 10px;font-size:16px}
+#meta{max-width:760px;margin:0 auto;padding:0 14px 6px;color:var(--mut);font-size:12px}
+.b{max-width:732px;margin:6px auto;padding:8px 10px;border-radius:8px;font-size:13px;background:var(--warn);color:var(--warnfg)}
+nav{display:flex;gap:6px;max-width:760px;margin:6px auto;padding:0 14px;overflow-x:auto}
+nav button{flex:1;white-space:nowrap;padding:8px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;font:inherit;font-size:13px}
+nav button.on{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
+main{max-width:760px;margin:0 auto;padding:6px 14px 30px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px}.sym{font-size:17px}.px{margin-left:auto;font-weight:600}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;color:#fff}.tag.up{background:var(--up)}.tag.dn{background:var(--dn)}.tag.m{background:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 6px}.grid div{display:flex;flex-direction:column}.grid small{color:var(--mut);font-size:11px}.grid b{font-size:15px}
+.note{color:var(--mut);font-size:12px}.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.chip{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px}
+.empty{color:var(--mut);padding:24px 6px;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+.w{overflow-x:auto}footer{max-width:732px;margin:0 auto;padding:0 14px 24px;color:var(--mut);font-size:11px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+</style></head><body>
+<header><h1>Nifty Intraday Scanner</h1><button id="rf" aria-label="Refresh">↻</button></header>
+<div id="meta">Loading…</div><div id="ban"></div>
+<nav id="tabs"><button data-t="buy" class="on">Buy</button><button data-t="sell">Sell</button><button data-t="opt">Nifty options</button><button data-t="log">Today’s log</button></nav>
+<main id="v"></main>
+<footer>Rule-based scan of Yahoo Finance data, usually about 15 minutes delayed, refreshed every 15 minutes during market hours. These are mechanical outputs of simple strategies, not investment advice or recommendations. Levels use ATR stops and may not match real fills. Most intraday and F&amp;O traders lose money. Never risk money you can’t afford to lose.</footer>
+<script>
+const $=s=>document.querySelector(s);let D=null,tab='buy';
+const fmt=n=>n==null?'–':Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function ist(){return new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour12:false}))}
+function mktOpen(){const d=ist(),m=d.getHours()*60+d.getMinutes();return d.getDay()>0&&d.getDay()<6&&m>=555&&m<=930}
+function ban(t){const b=el('div','b',t);$('#ban').append(b)}
+function box(t){const e=el('div','empty',t);return e}
+function stockCard(s){const c=el('div','card'),h=el('div','row');
+ h.append(el('b','sym',s.symbol),el('span','tag '+(s.side==='BUY'?'up':'dn'),s.side),el('span','px','₹'+fmt(s.ltp)));c.append(h);
+ const g=el('div','grid');[['Entry ≈',s.ltp],['Stop-loss',s.stop],['Target',s.target]].forEach(([k,v])=>{const d=el('div');d.append(el('small',null,k),el('b',null,fmt(v)));g.append(d)});c.append(g);
+ c.append(el('div','note','Qty '+s.qty+' at '+D.settings.risk+'% risk · stop distance '+s.risk_pct.toFixed(2)+'% · '+s.agree+'/4 strategies agree'));
+ const ch=el('div','chips');(s.fresh.length?s.fresh:['Trend only, no fresh trigger']).forEach(n=>ch.append(el('span','chip',n)));c.append(ch);return c}
+function render(){
+ $('#ban').textContent='';const v=$('#v');v.textContent='';
+ if(!D){return}
+ const age=(Date.now()-new Date(D.generated_at).getTime())/60000;
+ $('#meta').textContent='Updated '+new Date(D.generated_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST ('+(age<90?Math.round(age)+' min ago':Math.round(age/60)+' h ago')+') · '+D.interval+' candles · '+D.scanned+' stocks scanned';
+ if(D.demo)ban('DEMO DATA: this is fake sample data. Live data appears after the first scheduled run.');
+ else if(mktOpen()&&age>45)ban('Data looks stale ('+Math.round(age)+' min old). The scheduled job may be delayed or blocked; check the Actions tab in your repository.');
+ else if(!mktOpen())ban('Market is closed. Showing the last scan.');
+ if(D.missing&&D.missing.length)ban('No data for: '+D.missing.join(', '));
+ if(tab==='buy'||tab==='sell'){const side=tab==='buy'?'BUY':'SELL',L=D.stocks.filter(s=>s.side===side);
+  if(!L.length)v.append(box('No stocks match the '+side+' rules right now.'));L.forEach(s=>v.append(stockCard(s)));
+  if(side==='SELL'&&L.length)v.append(el('p','note','SELL on a cash stock means exit or avoid, or an intraday short only.'))}
+ else if(tab==='opt'){const o=D.options;if(!o||o.error){v.append(box('Options data unavailable'+(o&&o.error?': '+o.error:'')));return}
+  const t=el('div','card');t.append(el('b',null,'Nifty spot ₹'+fmt(o.spot)),el('div','note','At-the-money strike '+o.strike+' · lot size '+o.lot+' · pick the expiry in your broker app'));v.append(t);
+  if(!o.ideas.length)v.append(box('No directional lean from any strategy right now.'));
+  o.ideas.forEach(i=>{const c=el('div','card'),h=el('div','row');h.append(el('b','sym','BUY '+o.strike+' '+i.type),el('span','tag '+(i.triggered?(i.type==='CE'?'up':'dn'):'m'),i.triggered?'TRIGGERED':'LEAN'),el('span','px',i.strategy));c.append(h);
+   const g=el('div','grid');[['Nifty ref',i.ref],['Index stop',i.stop],['Index target',i.target]].forEach(([k,x])=>{const d=el('div');d.append(el('small',null,k),el('b',null,fmt(x)));g.append(d)});c.append(g);v.append(c)});
+  v.append(el('p','note','Stop and target are on the Nifty index level, not the option price. Option premiums also decay with time and move with volatility, so check the live premium in your broker app. Buying options is high risk.'))}
+ else{if(!D.log.length){v.append(box('No fresh triggers logged today yet.'));return}
+  const w=el('div','w'),t=el('table'),hd=el('tr');['Time','Symbol','Side','Strategy','Ref','Stop','Target'].forEach(x=>hd.append(el('th',null,x)));t.append(hd);
+  D.log.slice().reverse().forEach(e=>{const r=el('tr');[e.t,e.symbol,e.side,e.strategy,fmt(e.ref),fmt(e.stop),fmt(e.target)].forEach((x,i)=>r.append(el('td',i===2?(e.side==='BUY'?'up':'dn'):null,x)));t.append(r)});w.append(t);v.append(w)}}
+function load(){fetch('data/signals.json?'+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{D=j;render()}).catch(()=>{$('#meta').textContent='Could not load data/signals.json. Run the scan workflow once from the Actions tab.'})}
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));render()};
+$('#rf').onclick=load;load();setInterval(load,180000);
+</script></body></html>
